@@ -32,28 +32,28 @@ The `docker-compose.yml` file defines a MariaDB 10.5 service with the following 
 ```bash
 make docker-up
 # or
-docker-compose up -d
+docker compose up -d
 ```
 
 ### Stop MariaDB
 ```bash
 make docker-down
 # or
-docker-compose down
+docker compose down
 ```
 
 ### View Logs
 ```bash
 make docker-logs
 # or
-docker-compose logs -f mariadb_10_5
+docker compose logs -f mariadb_10_5
 ```
 
 ### Check Status
 ```bash
 make docker-ps
 # or
-docker-compose ps
+docker compose ps
 ```
 
 ### Run Integration Tests
@@ -73,7 +73,7 @@ If you prefer to use Docker directly:
 
 ```bash
 # Start the container
-docker-compose up -d mariadb_10_5
+docker compose up -d mariadb_10_5
 
 # Check if it's running
 docker ps
@@ -86,7 +86,7 @@ docker exec -it mariadb_10_5 mysql -u db_user -p flask_restless
 # Password: password
 
 # Stop the container
-docker-compose down
+docker compose down
 ```
 
 ## Database Connection String
@@ -106,7 +106,7 @@ The container includes a health check that verifies MariaDB is ready:
 
 Wait for the container to be healthy before running tests:
 ```bash
-docker-compose ps
+docker compose ps
 # Look for "(healthy)" status
 ```
 
@@ -115,7 +115,7 @@ docker-compose ps
 Database data is stored in a Docker volume named `mariadb_data`. To remove all data:
 
 ```bash
-docker-compose down -v
+docker compose down -v
 ```
 
 ## Troubleshooting
@@ -135,7 +135,7 @@ sudo lsof -i :3306
 make docker-logs
 
 # Remove and recreate
-docker-compose down -v
+docker compose down -v
 make docker-up
 ```
 
@@ -145,7 +145,7 @@ make docker-up
 sleep 10
 
 # Check if the container is healthy
-docker-compose ps
+docker compose ps
 
 # Verify the container is listening
 docker exec mariadb_10_5 mysqladmin ping -h localhost -u root -prootpassword
@@ -154,5 +154,5 @@ docker exec mariadb_10_5 mysqladmin ping -h localhost -u root -prootpassword
 ## Requirements
 
 - Docker Engine 20.10+
-- Docker Compose 1.29+ (or Docker Compose v2)
+- Docker Compose v2 (the `docker compose` plugin; on Ubuntu: `sudo apt install docker-compose-v2`)
 - Python package: `pymysql` (installed with test dependencies)

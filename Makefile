@@ -46,26 +46,26 @@ test:
 	pytest tests/
 
 integration:
-	@command -v docker-compose >/dev/null 2>&1 && docker-compose up -d mariadb_10_5 || sudo docker-compose up -d mariadb_10_5
+	docker compose up -d mariadb_10_5
 	@echo "Waiting for MariaDB to be ready..."
 	@sleep 10
 	pytest -m integration
-	@command -v docker-compose >/dev/null 2>&1 && docker-compose down || sudo docker-compose down
+	docker compose down
 
 docker-up:
-	@command -v docker-compose >/dev/null 2>&1 && docker-compose up -d || sudo docker-compose up -d
+	docker compose up -d
 	@echo "MariaDB is starting. Wait a few seconds for it to be ready."
 	@echo "Check status with: make docker-ps"
 	@echo "View logs with: make docker-logs"
 
 docker-down:
-	@command -v docker-compose >/dev/null 2>&1 && docker-compose down || sudo docker-compose down
+	docker compose down
 
 docker-logs:
-	@command -v docker-compose >/dev/null 2>&1 && docker-compose logs -f mariadb_10_5 || sudo docker-compose logs -f mariadb_10_5
+	docker compose logs -f mariadb_10_5
 
 docker-ps:
-	@command -v docker-compose >/dev/null 2>&1 && docker-compose ps || sudo docker-compose ps
+	docker compose ps
 
 check: isort flake8 mypy tox integration
 
