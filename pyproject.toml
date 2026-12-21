@@ -101,19 +101,6 @@ sections = ["FUTURE", "STDLIB", "THIRDPARTY", "FIRSTPARTY", "LOCALFOLDER"]
 profile = "black"
 skip_gitignore = true
 
-[tool.flake8]
-max-line-length = 160
-ignore = ["E124", "E127", "W503", "W504"]
-exclude = [
-    ".git",
-    "__pycache__",
-    ".tox",
-    ".eggs",
-    "*.egg",
-    "build",
-    "dist",
-]
-
 [tool.mypy]
 python_version = "3.9"
 warn_return_any = false
