@@ -20,6 +20,7 @@ for JSON API requests on a SQLAlchemy backend.
 import math
 import re
 from collections import defaultdict
+from copy import deepcopy
 from functools import partial
 from functools import wraps
 from http import HTTPStatus
@@ -47,6 +48,8 @@ from sqlalchemy.sql.elements import BinaryExpression
 from werkzeug.exceptions import HTTPException
 from werkzeug.http import parse_options_header
 
+from ..access import FieldAccess
+from ..access import RequestValidator
 from ..exceptions import BadRequest
 from ..exceptions import Error
 from ..exceptions import NotFound
@@ -977,7 +980,8 @@ class ModelView(MethodView):
 class FetchView(View):
     decorators = [catch_processing_exceptions, requires_json_api_accept, requires_json_api_mimetype, mime_renderer]
 
-    def __init__(self, session, model, api_manager, page_size=10, max_page_size=100, preprocessors=None, postprocessors=None, includes=None):
+    def __init__(self, session, model, api_manager, page_size=10, max_page_size=100, preprocessors=None, postprocessors=None, includes=None,
+                 access: Optional[FieldAccess] = None):
         self.session = session
         self.model = model
         self.api_manager = api_manager
@@ -985,12 +989,10 @@ class FetchView(View):
         self.max_page_size = max_page_size
         self.preprocessors = preprocessors or []
         self.postprocessors = postprocessors or []
+        self.validator = RequestValidator(api_manager, access or api_manager.created_apis_for[model].access)
         # TODO: parse request arguments here
         self.sparse_fields = parse_sparse_fields()
-        if includes:
-            self.default_includes = frozenset(includes)
-        else:
-            self.default_includes = {}
+        self.default_includes = frozenset(includes or ())
 
     def dispatch_request(self, *args, **kwargs):
         include = request.args.get('include')
@@ -1010,6 +1012,12 @@ class FetchView(View):
 
     def get_data(self, *args, include: Optional[Set[str]] = None, **kwargs) -> ResponseTuple:
         raise NotImplementedError
+
+    def _validate_include(self):
+        """Checks relationships requested by the client. Default inclusions are chosen by the application, and not restricted."""
+        include = request.args.get('include')
+        if include is not None:
+            self.validator.validate_include(include.split(','))
 
     def _serialize_instances(self, instances):
         # should live in API MANAGER?
@@ -1100,8 +1108,13 @@ class FetchCollection(FetchView):
 
     def get_data(self, *args, include=None, **kwargs):
         filters, sort = collection_parameters()
+        client_filters, client_sort = deepcopy(filters), deepcopy(sort)
         for preprocessor in self.preprocessors:
             preprocessor(filters=filters, sort=sort)
+        # Only what the client sent is checked, filters and sorting rules added by preprocessors are not restricted
+        self.validator.validate_filters(client_filters)
+        self.validator.validate_sort(client_sort)
+        self._validate_include()
         page_size = int(request.args.get(PAGE_SIZE_PARAM, self.page_size))
         if page_size > self.max_page_size:
             raise BadRequest(details=f"Page size must not exceed the server's maximum: {self.max_page_size}")
@@ -1173,6 +1186,7 @@ class FetchResource(FetchView):
             # instid.
             if temp_result is not None:
                 resource_id = temp_result
+        self._validate_include()
 
         primary_key = self.api_manager.primary_key_for(self.model)
         query = query_by_primary_key(self.session, self.model, resource_id, primary_key)
@@ -1224,8 +1238,11 @@ class APIBase(ModelView):
                  primary_key=None, serializer=None, deserializer=None,
                  validation_exceptions=None, includes=None, page_size=10,
                  max_page_size=100, allow_to_many_replacement=False, *args,
-                 **kw):
+                 access: Optional[FieldAccess] = None, **kw):
         super(APIBase, self).__init__(session, model, *args, **kw)
+
+        #: The rules that define which fields of the model are available to a client.
+        self.validator = RequestValidator(api_manager, access or api_manager.created_apis_for[model].access)
 
         #: The name of the collection specified by the given model class
         #: to be used in the URL for the ReSTful API created.
@@ -1694,4 +1711,6 @@ class APIBase(ModelView):
             toinclude = self.default_includes
         else:
             toinclude = set(toinclude.split(','))
+            if instance is not None:
+                self.validator.validate_include(toinclude, model=get_model(instance))
         return set(chain.from_iterable(resources_from_path(instance, path) for path in toinclude))

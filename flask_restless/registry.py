@@ -14,8 +14,9 @@ from .typehints import Model
 #:   model exposed by this API.
 #: - `primary_key`, the primary key used by the model
 #: - `url_prefix`, the url prefix to use for the collection
+#: - `access`, the rules that define which fields are available to a client
 #:
-APIInfo = namedtuple('APIInfo', ['collection_name', 'blueprint_name', 'serializer', 'primary_key', 'url_prefix'])
+APIInfo = namedtuple('APIInfo', ['collection_name', 'blueprint_name', 'serializer', 'primary_key', 'url_prefix', 'access'])
 
 
 _registry: Dict[Model, APIInfo] = {}

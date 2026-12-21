@@ -91,8 +91,13 @@ class RelationshipAPI(APIBase):
                                   self.primary_key)
         if primary_resource is None:
             return error_response(404, detail=f'No resource with ID {escape(resource_id)}')
+        if not self.validator.is_readable_relationship(relation_name):
+            return error_response(404, detail=f'No such relation: {escape(relation_name)}')
         if is_like_list(primary_resource, relation_name):
             filters, sort = collection_parameters()
+            related_model = get_related_model(self.model, relation_name)
+            self.validator.validate_filters(filters, model=related_model)
+            self.validator.validate_sort(sort, model=related_model)
             return self._get_collection_helper(resource=primary_resource,
                                                relation_name=relation_name,
                                                filters=filters, sort=sort)
@@ -127,7 +132,7 @@ class RelationshipAPI(APIBase):
         if instance is None:
             return error_response(404, detail=f'No instance with ID {escape(resource_id)} in model {self.model}')
         # If no such relation exists, return a 404.
-        if not hasattr(instance, relation_name):
+        if not self.validator.is_writable_relationship(relation_name):
             return error_response(404, detail=f'Model {self.model} has no relation named {escape(relation_name)}')
         related_model = get_related_model(self.model, relation_name)
         related_value = getattr(instance, relation_name)
@@ -196,7 +201,7 @@ class RelationshipAPI(APIBase):
         if instance is None:
             return error_response(404, detail=f'No instance with ID {escape(resource_id)} in model {self.model}')
         # If no such relation exists, return a 404.
-        if not hasattr(instance, relation_name):
+        if not self.validator.is_writable_relationship(relation_name):
             return error_response(404, detail=f'Model {self.model} has no relation named {escape(relation_name)}')
         related_model = get_related_model(self.model, relation_name)
         # related_value = getattr(instance, relation_name)
@@ -302,7 +307,7 @@ class RelationshipAPI(APIBase):
         instance = get_by(self.session, self.model, resource_id,
                           self.primary_key)
         # If no such relation exists, return an error to the client.
-        if not hasattr(instance, relation_name):
+        if instance is None or not self.validator.is_writable_relationship(relation_name):
             return error_response(404, detail=f'No such link: {escape(relation_name)}')
         # We assume that the relation is a to-many relation.
         related_model = get_related_model(self.model, relation_name)

@@ -4,6 +4,24 @@ Changelog
 Changes in Flask-Restless-NG
 ============================
 
+Version 3.3.1 (2026-12-21)
+-------------
+Security release. Fields hidden with `only` or `exclude` were removed from responses, but a client could still use them
+in requests: guess their values with filters and sorting, reach them through related models, change them with POST and
+PATCH requests, and access hidden relationships with `include` and relationship URLs.
+Reported by Livio Victoriano (Gammaeater) and Nuryudi BREAKDOWN (bakayaroww).
+
+- Hidden fields are rejected in filters (including `field`, `has` and `any`), sorting, inclusions, relationship URLs, and
+  in bodies of POST and PATCH requests, the same way as fields that do not exist
+- Filters, sorting and inclusions can only follow relationships to models that have an API, and respect its `only` and `exclude`
+- A foreign key is hidden if all the relationships that use it are hidden
+- Added `write_only` parameter to `create_api()`, for fields that a client can set, but can not see
+- Unknown relationships in `include` and in relationship URLs result in 400 and 404 responses, instead of a server error
+
+Before upgrading: if clients have to set a field that is listed in `exclude` (a password, for example), move it from
+`exclude` to `write_only`. Filters and values that are added in preprocessors are not affected.
+
+
 Version 3.2.3 (2024-04-19)
 -------------
 - Added @> and <@ PostgreSQL operators (#46 by @ajite)

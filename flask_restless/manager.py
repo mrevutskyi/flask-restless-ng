@@ -16,6 +16,7 @@ their SQLAlchemy models.
 
 """
 from collections import defaultdict
+from itertools import chain
 from typing import Dict
 from typing import Optional
 from uuid import uuid1
@@ -23,6 +24,8 @@ from uuid import uuid1
 from flask import Blueprint
 
 from . import registry
+from .access import FieldAccess
+from .helpers import get_column_name
 from .helpers import get_model
 from .helpers import primary_key_names
 from .serialization import DefaultDeserializer
@@ -310,6 +313,7 @@ class APIManager:
             allow_delete_from_to_many_relationships: bool = False,
             allow_client_generated_ids: bool = False,
             allow_non_primary_key_id: bool = False,
+            write_only=None,
     ):
         """Creates and returns a ReSTful API interface as a blueprint, but does
         not register it on any :class:`flask.Flask` application.
@@ -425,6 +429,19 @@ class APIManager:
         be specified; if both are not ``None``, then this function will raise a
         :exc:`IllegalArgumentError`.
 
+        Fields that are hidden by `only` or `exclude` are not available to a
+        client in any other way: requests that filter or sort by them, include
+        related resources through them, or try to set their values are
+        rejected as if the fields did not exist. This also applies to a foreign
+        key if all the relationships that use it are hidden. Filters and values
+        added by preprocessors are not restricted.
+
+        If `write_only` is not ``None``, it must be a list of columns and/or
+        relationships of the specified `model` that a client can set, but can
+        not see. These fields do not have to be listed in `only` or `exclude`.
+        If any of them does not exist on the model, a :exc:`AttributeError` is
+        raised.
+
         See :ref:`sparse` for more information on specifying which fields will
         be included in the resource object representation.
 
@@ -539,6 +556,16 @@ class APIManager:
                 if not hasattr(model, attr):
                     raise AttributeError(f'no attribute "{attr}" on model {model}')
 
+        if write_only is not None:
+            write_only = {get_column_name(field) for field in write_only}
+            for attr in write_only:
+                if not hasattr(model, attr):
+                    raise AttributeError(f'no attribute "{attr}" on model {model}')
+            if write_only & {get_column_name(field) for field in chain(only or (), additional_attributes or ())}:
+                raise IllegalArgumentError('Fields listed in `write_only` can not be listed in `only` or `additional_attributes`')
+            if only is None:
+                exclude = {get_column_name(field) for field in exclude or ()} | write_only
+
         # find the primary_key of the model or try and use 'id'
         if primary_key is None:
             pk_names = primary_key_names(model)
@@ -550,6 +577,13 @@ class APIManager:
             serializer = DefaultSerializer(model, collection_name, self, primary_key=primary_key,
                                            only=only, exclude=exclude, additional_attributes=additional_attributes,
                                            allow_non_primary_key_id=allow_non_primary_key_id)
+
+        # Fields may be hidden by the serializer itself
+        if isinstance(serializer, DefaultSerializer):
+            only = only if serializer._only is None else serializer._only
+            exclude = {get_column_name(field) for field in chain(exclude or (), serializer._exclude or ())}
+            additional_attributes = serializer._additional_attributes
+        access = FieldAccess(model, primary_key, only=only, exclude=exclude, additional_attributes=additional_attributes, write_only=write_only)
 
         session = self.session
         if deserializer is None:
@@ -567,7 +601,8 @@ class APIManager:
                                max_page_size=max_page_size,
                                serializer=serializer,
                                deserializer=deserializer,
-                               includes=includes)
+                               includes=includes,
+                               access=access)
 
         # add the URL rules to the blueprint: the first is for methods on the
         # collection only, the second is for methods which may or may not
@@ -607,6 +642,7 @@ class APIManager:
             primary_key=primary_key,
             validation_exceptions=validation_exceptions,
             allow_to_many_replacement=allow_to_many_replacement,
+            access=access,
             # Keyword arguments RelationshipAPI.__init__()
             allow_delete_from_to_many_relationships=allow_delete_from_to_many_relationships
         )
@@ -627,7 +663,8 @@ class APIManager:
             postprocessors=postprocessors_['GET_COLLECTION'],
             max_page_size=max_page_size,
             page_size=page_size,
-            includes=includes
+            includes=includes,
+            access=access
         )
         if 'GET' in methods:
             add_rule(collection_url, view_func=get_collection_function, methods=['GET'])
@@ -639,7 +676,8 @@ class APIManager:
             api_manager=self,
             preprocessors=preprocessors_['GET_RESOURCE'],
             postprocessors=postprocessors_['GET_RESOURCE'],
-            includes=includes
+            includes=includes,
+            access=access
         )
 
         # The URL for accessing the entire collection. (POST is special because
@@ -679,7 +717,7 @@ class APIManager:
 
         # Finally, record that this APIManager instance has created an API for
         # the specified model.
-        api_info = registry.APIInfo(collection_name, blueprint.name, serializer, primary_key, prefix)
+        api_info = registry.APIInfo(collection_name, blueprint.name, serializer, primary_key, prefix, access)
         self.created_apis_for[model] = api_info
         registry.add(model, api_info)
         return blueprint

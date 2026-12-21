@@ -16,6 +16,8 @@ The main class in this module, :class:`API`, is a
 SQLAlchemy models compatible with the JSON API specification.
 
 """
+from copy import deepcopy
+
 from flask import json
 from flask import request
 from markupsafe import escape
@@ -30,6 +32,8 @@ from ..serialization import ClientGeneratedIDNotAllowed
 from ..serialization import ConflictingType
 from ..serialization import DeserializationException
 from ..serialization import SerializationException
+from ..serialization import UnknownField
+from ..serialization import UnknownRelationship
 from .base import JSONAPI_VERSION
 from .base import APIBase
 from .base import MultipleExceptions
@@ -134,7 +138,7 @@ class API(APIBase):
         # Get the model of the specified relation.
         related_model = get_related_model(self.model, relation_name)
         # Return an error if no such relation exists.
-        if related_model is None:
+        if related_model is None or not self.validator.is_readable_relationship(relation_name):
             return error_response(404, detail=f'No such relation: {escape(relation_name)}')
         # Return an error if the relation is a to-one relation.
         if not is_like_list(primary_resource, relation_name):
@@ -175,6 +179,7 @@ class API(APIBase):
 
         """
         filters, sort = collection_parameters()
+        client_filters, client_sort = deepcopy(filters), deepcopy(sort)
 
         for preprocessor in self.preprocessors['GET_RELATION']:
             temp_result = preprocessor(resource_id=resource_id,
@@ -199,8 +204,11 @@ class API(APIBase):
             return error_response(404, detail=f'No resource with ID {escape(resource_id)}')
         # Get the model of the specified relation.
         related_model = get_related_model(self.model, relation_name)
-        if related_model is None:
+        if related_model is None or not self.validator.is_readable_relationship(relation_name):
             return error_response(404, detail=f'No such relation: {escape(relation_name)}')
+        # Only what the client sent is checked, filters and sorting rules added by preprocessors are not restricted
+        self.validator.validate_filters(client_filters, model=related_model)
+        self.validator.validate_sort(client_sort, model=related_model)
         # Determine if this is a to-one or a to-many relation.
         if is_like_list(primary_resource, relation_name):
             return self._get_collection_helper(resource=primary_resource,
@@ -277,9 +285,18 @@ class API(APIBase):
         except (BadRequest, TypeError, ValueError, OverflowError) as exception:
             detail = 'Unable to decode data'
             return error_response(400, cause=exception, detail=detail)
+        client_data = deepcopy(data)
         # apply any preprocessors to the POST arguments
         for preprocessor in self.preprocessors['POST_RESOURCE']:
             preprocessor(data=data)
+        include = request.args.get('include')
+        if include is not None:
+            self.validator.validate_include(include.split(','))
+        # Only what the client sent is checked, preprocessors are allowed to set any fields
+        try:
+            self.validator.validate_document(client_data)
+        except DeserializationException as exception:
+            return error_response(400, cause=exception, detail=exception.message())
         # Convert the dictionary representation into an instance of the
         # model.
         try:
@@ -458,11 +475,18 @@ class API(APIBase):
             # this also happens when request.data is empty
             detail = 'Unable to decode data'
             return error_response(400, cause=exception, detail=detail)
+        client_data = deepcopy(data)
         for preprocessor in self.preprocessors['PATCH_RESOURCE']:
             temp_result = preprocessor(resource_id=resource_id, data=data)
             # See the note under the preprocessor in the get() method.
             if temp_result is not None:
                 resource_id = temp_result
+        # Only what the client sent is checked, preprocessors are allowed to set any fields
+        try:
+            self.validator.validate_document(client_data)
+        except UnknownField as exception:
+            field_type = 'relationship' if isinstance(exception, UnknownRelationship) else 'field'
+            return error_response(400, cause=exception, detail=f"Model does not have {field_type} '{escape(exception.field)}'")
         # Get the instance on which to set the new attributes.
         instance = get_by(self.session, self.model, resource_id,
                           self.primary_key)

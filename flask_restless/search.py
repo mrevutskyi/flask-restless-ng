@@ -307,14 +307,15 @@ def create_operation(model, fieldname, operator, argument):
     * :exc:`TypeError` if an incorrect number of arguments are provided for
       the operation (for example, if `operation` is `'=='` but no
       `argument` is provided)
-    * :exc:`AttributeError` if no column with name `fieldname` or
+    * :exc:`UnknownField` if no column with name `fieldname` or
       `relation` exists on `model`
 
     """
     # raises KeyError if operator not in OPERATORS
     opfunc = OPERATORS[operator]
     numargs = len(inspect.getfullargspec(opfunc).args)
-    # raises AttributeError if `fieldname` does not exist
+    if isinstance(fieldname, str) and not hasattr(model, fieldname):
+        raise UnknownField(fieldname)
     field = getattr(model, fieldname)
     # each of these will raise a TypeError if the wrong number of argments
     # is supplied to `opfunc`.
@@ -346,6 +347,8 @@ def create_filter(model, filt):
         val = filt.argument
         # get the other field to which to compare, if it exists
         if filt.otherfield:
+            if isinstance(filt.otherfield, str) and not hasattr(model, filt.otherfield):
+                raise UnknownField(filt.otherfield)
             val = getattr(model, filt.otherfield)
         # for the sake of brevity...
         return create_operation(model, fname, filt.operator, val)

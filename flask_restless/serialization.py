@@ -357,6 +357,8 @@ class DefaultSerializer(Serializer):
         self._primary_key = primary_key
         self._relations = set(get_relations(model))
         self._only = None
+        self._exclude = None
+        self._additional_attributes = additional_attributes
 
         columns = set(attribute_columns(model))
         # JSON API 1.0: Fields for a resource object MUST share a common namespace with each other and with type and id. In other words,
@@ -381,6 +383,7 @@ class DefaultSerializer(Serializer):
             excluded_column_names = {get_column_name(column) for column in exclude}
             columns -= excluded_column_names
             self._relations -= excluded_column_names
+            self._exclude = excluded_column_names
 
         # JSON API 1.0: Although has-one foreign keys (e.g. author_id) are often stored internally alongside other information to be represented in a resource
         # object, these keys SHOULD NOT appear as attributes

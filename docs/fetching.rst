@@ -403,6 +403,20 @@ the value of some attribute that is not a column or relationship.
    The ``type`` and ``id`` elements will always appear in the resource object,
    regardless of whether the server or the client tries to exclude them.
 
+.. versionchanged:: 3.3.1
+
+   Fields that are hidden by ``only`` or ``exclude`` are not available to a
+   client in any other way. Requests that filter or sort by a hidden field,
+   include or fetch a hidden relationship, or try to set a hidden field are
+   rejected as if the field did not exist. A foreign key is hidden together with
+   the relationship that uses it. This does not apply to filters and values that
+   your application adds in :ref:`preprocessors <processors>`.
+
+If a client should be able to set a field, but not to see it, list it in the
+``write_only`` keyword argument instead::
+
+    apimanager.create_api(User, methods=['GET', 'POST'], write_only=['password'])
+
 For example, if your models are defined like this (using Flask-SQLAlchemy)::
 
     class Person(db.Model):
