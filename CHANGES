@@ -22,6 +22,12 @@ Before upgrading: if clients have to set a field that is listed in `exclude` (a 
 `exclude` to `write_only`. Filters and values that are added in preprocessors are not affected.
 
 
+Version 3.3.0 (2025-11-15)
+-------------
+- Fix: Exception thrown on column_property that does not have 'onupdate' (#35)
+- Fix: Convert numeral primary keys to integers (#50 by @cabu)
+
+
 Version 3.2.3 (2024-04-19)
 -------------
 - Added @> and <@ PostgreSQL operators (#46 by @ajite)
